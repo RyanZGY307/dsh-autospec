@@ -6,9 +6,9 @@ import { join } from 'node:path'
 
 const home = mkdtempSync(join(tmpdir(), 'spec-engine-test-'))
 process.env.DSH_HOME = home
+process.env.DSH_AUTOSPEC_KB_ROOT = join(home, 'kb')
 
 const P = await import('../lib/prompts.js')
-const policy = await import('../lib/policy.js')
 const profile = await import('../lib/profile.js')
 const store = await import('../lib/store.js')
 const kernel = await import('../lib/kernel.js')
@@ -95,69 +95,10 @@ test('profile: explicit signals and terminology bump conservatively', () => {
   assert.equal(profile.getLevel(state, '设计'), 4)
 })
 
-test('policy: mining picks wanted rules and candidate promotes after trials beat baseline', () => {
-  const state = { policy: policy.defaultPolicy() }
-  const failed = Array.from({ length: 6 }, (_, i) => ({ id: `f${i}`, status: 'failed', anchor: '这是一个超过八十个字符的非常非常长的任务，'.repeat(6) }))
-  const fb = policy.recentFeedback(failed)
-  assert.equal(fb.failed, 6)
-  const wanted = policy.wantedAuto(fb)
-  assert.ok(wanted.includes('halve-scope'))
-  assert.ok(wanted.includes('evidence-check'))
-  assert.ok(wanted.includes('shorten-spec'))
-
-  const started = policy.startCandidate(state, failed, { now: 1000 })
-  assert.equal(started.status, 'started')
-  assert.equal(state.policy.version, 2)
-  const candidateVersion = state.policy.candidate.version
-  const trialSpec = { id: 'w1', status: 'accepted', policyVersion: candidateVersion, anchor: 'x' }
-  let last
-  for (let i = 0; i < 3; i++) {
-    last = policy.noteOutcome(state, [trialSpec, ...failed], trialSpec, 'accepted', 2000 + i)
-  }
-  assert.equal(state.policy.candidate, null)
-  assert.equal(state.policy.version, 2)
-  assert.ok(last.some((e) => e.status === 'promoted'))
-})
-
-test('policy: candidate that loses rolls back and two rollbacks freeze', () => {
-  const state = { policy: policy.defaultPolicy() }
-  const succeeded = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, status: 'accepted', anchor: 'x' }))
-  const started = policy.startCandidate(state, succeeded, { now: 1000 })
-  assert.equal(started.status, 'started')
-  const candidateVersion = state.policy.candidate.version
-  const badSpec = { id: 'w', status: 'failed', policyVersion: candidateVersion, anchor: 'x' }
-  let events
-  for (let i = 0; i < 3; i++) {
-    events = policy.noteOutcome(state, [badSpec], badSpec, 'failed', 2000 + i)
-  }
-  assert.ok(events.some((e) => e.status === 'rolled-back'))
-  assert.equal(state.policy.candidate, null)
-  assert.equal(state.policy.rollbackStreak, 1)
-
-  // simulate a second candidate after the daily cooldown
-  state.policy.lastCandidateAt = 0
-  const started2 = policy.startCandidate(state, succeeded, { now: 4000 })
-  assert.equal(started2.status, 'started')
-  const v2 = state.policy.candidate.version
-  const bad2 = { id: 'w2', status: 'failed', policyVersion: v2, anchor: 'x' }
-  for (let i = 0; i < 3; i++) policy.noteOutcome(state, [bad2], bad2, 'failed', 5000 + i)
-  assert.equal(state.policy.frozen, true)
-})
-
-test('policy: manual rollback restores previous rules', () => {
-  const state = { policy: policy.defaultPolicy() }
-  const failed = Array.from({ length: 6 }, (_, i) => ({ id: `f${i}`, status: 'failed', anchor: 'x' }))
-  policy.startCandidate(state, failed, { now: 1000 })
-  assert.ok(state.policy.rules.length > 3)
-  const res = policy.manualRollback(state)
-  assert.ok(res)
-  assert.equal(state.policy.rules.length, 3)
-})
-
 test('store: spec create/save/load and latest active', () => {
   const state = store.defaultState()
   const date = Date.now()
-  const w = store.emptySpec({ sessionId: 's1', text: '帮我整理照片', title: '整理照片', policyVersion: state.policy.version })
+  const w = store.emptySpec({ sessionId: 's1', text: '帮我整理照片', title: '整理照片', policyVersion: state.rsi.version })
   w.status = 'contracted'
   store.saveSpec(w)
   const loaded = store.loadSpec(w.id)
@@ -168,7 +109,7 @@ test('store: spec create/save/load and latest active', () => {
 
 test('kernel: offline compile falls back locally and review never passes without evidence', async () => {
   const state = store.defaultState()
-  const spec = store.emptySpec({ sessionId: 's3', text: '做一个记账小工具', title: '记账工具', policyVersion: state.policy.version })
+  const spec = store.emptySpec({ sessionId: 's3', text: '做一个记账小工具', title: '记账工具', policyVersion: state.rsi.version })
   const compiled = await kernel.buildContract({ text: spec.anchor, zh: true, state, engine: null, sessionId: 's3' })
   assert.equal(compiled.source, 'local')
   assert.ok(compiled.contract.criteria.length >= 1)

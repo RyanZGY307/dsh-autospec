@@ -1,10 +1,12 @@
+**中文** | [English](README.en.md)
+
 # dsh-autospec｜自动任务协议
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的引擎侧插件：你用一句简短的话说出需求，插件在后台自动把需求补全成可验收的任务，信息不够时先问清楚，做完用证据验收；模型还会在对话里主动说出自己的意见和“灵机一动”。
 
 没有按钮，没有面板，不需要你到任何界面点选。
 
-> 当前版本：`0.3.0`（2027-01-01）  
+> 当前版本：`0.4.0`（2027-01-01）
 > 兼容：DSH `0.2.1-rc.2` ～ `0.3.x`；Node.js 20+  
 > 这是引擎侧插件（Cordis bundle），不是 dsh-go 手机原生界面插件。
 
@@ -16,7 +18,12 @@
 - **主动给意见和点子**：模型会在正常回复里直接表明立场；想到值得跳一步的做法，会写“灵机一动：……”并给出马上能验证的办法，不问你“要不要”。
 - **证据验收**：模型完成前要把证据登记到每条验收标准；没有证据的验收不能通过；不通过就继续修。
 - **从自然回复里读结果**：你说“不对 / 重做”会被当成对当前任务的反馈继续修；“谢谢 / 可以了”会被记为达成；换一件新事情就自动放下旧任务、建立新任务。
-- **白箱 RSI（递归自我改进，让插件根据真实结果改进自己的规则）**：按真实任务结果收集反馈；至少 6 个样本才生成规则候选，候选要经过 3 次真实试用并赢过原版本才会晋升，否则回退；连续两次回退会自动冻结。
+- **完整 Harness² RSI（递归自我改进）**：不是旧版的固定规则池，而是参考 Google Research 的 [Harness²](https://github.com/google-research/harness2)，按 Propose–Probe–Compose 流程改进 8 个 harness 组件：基础试跑 → 不变量/领域提案（INV/DOM）→ 候选探测 → 组合 → 盲选 → 反思 → 按领域采纳；预算账本为 `R=4k` 试跑、`P=3k` 改进会话。只有模型调用 `spec_rsi_refine` 才会启动，不会静默自动跑完整流程。
+- **团队子任务编排**：任务适合拆分时，模型可调用 `spec_team_start` 自动生成递归任务树（树状拆解 + 同级依赖），建立持久化共享任务板，把子任务派给不同子代理执行；父节点自动审查每个子任务，不合格按 `maxReviewRetries` 打回返工，结果逐层向上汇总。默认后台运行，完成后通知主对话；也可先 `planOnly` 拆解方案再确认启动。
+- **当前对话记忆**：自动维护当前任务相关的短记忆卡，每轮对话都会带上；上下文被压缩后会恢复一份更大的任务记忆卡，保留用户原话、补充/更正、验收进度、证据和未决细节。更早的完整原文保存在本机，可随时用 `mem_search` / `ctx_get` 取回。
+- **跨对话记忆按需查**：其他对话和长期知识库**不会自动注入**，只有模型明确调用 `mem_search`（要显式指定 `scope="project"` 或 `scope="global"`）或 `mem_read` 才会出现，避免污染当前对话。
+- **本地知识库**：按项目类型/关键词在本地检索经验库；成功/失败、踩坑和成功案例的降级由确定性代码直接记录，不额外调用模型。知识库只写入新目录 `经验总结知识库（dsh-autospec创建）/`，不读取也不碰旧的 `经验与踩坑记录/`。
+- **空闲轻量反思**：连续约 10 分钟没有对话、没有运行中的改进，并且有新任务结果时，最多做 1 次小模型调用，写一条待参考的建议或经验到 `rsi/pending/`；不探测、不采纳，用户一说话就让路。可用配置关闭。
 - **上下文管理**：记录会话明细，工具输出过多时自动裁剪，需要时可以取回较早的原文。
 
 ## 安装
@@ -25,10 +32,10 @@
 
 **方式一：发行版安装包**
 
-从 [GitHub Releases](https://github.com/RyanZGY307/dsh-autospec/releases/download/v0.3.0/dsh-autospec-0.3.0.tgz) 下载 `dsh-autospec-0.3.0.tgz`，然后：
+从 [GitHub Releases v0.4.0](https://github.com/RyanZGY307/dsh-autospec/releases/download/v0.4.0/dsh-autospec-0.4.0.tgz) 下载 `dsh-autospec-0.4.0.tgz`（之后的新版本以 Releases 页为准），然后：
 
 ```sh
-dsh plugin --profile web add ./dsh-autospec-0.3.0.tgz
+dsh plugin --profile web add ./dsh-autospec-0.4.0.tgz
 ```
 
 **方式二：直接从 GitHub 仓库安装**
@@ -59,14 +66,52 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 - 如果它真的缺关键信息，会先用一句日常话问你，例如：“这个工具是只给自己用，还是也要分享给别人？” 你直接回答它就会继续。
 - 不满意就照常说“不对，重来”或“不是这个意思”；满意就说“谢谢，可以了”。插件会自动记下结果。
 - 想看它记了什么：任务、证据和规则状态都在本机 `$DSH_HOME/autospec/` 目录里，是普通文本文件。
+- 想让它做一次完整的自我改进：在对话里说“用 RSI 改进最近这个任务”，模型会调用 `spec_rsi_refine` 在后台启动（返回 job id，用 `spec_rsi_status` 看进度）。这会消耗较多模型调用，建议先在小任务上试。
+- 想看上次改进结果：调用 `spec_rsi_report`；想按验收标准再判一次分：调用 `spec_rsi_judge`。
+- 任务很大、适合分成几块并行做时：可以直接说“把这件事拆成几个子任务，分给队友并行完成”；模型会调用 `spec_team_start`，自动拆树、建任务板、派发、审查返工并汇总。
 
 ## 它怎么工作
 
 1. 每轮对话前，插件判断当前用户消息是不是一个任务。
 2. 对新任务，插件调用当前会话的模型生成任务契约；如果模型认为信息不够，会要求补问问题。
-3. 插件把契约和很短的工作规则作为系统提示放进本轮对话（你看不到按钮，也不用操作）。
-4. 模型在正常对话中工作、提问、给出意见和“灵机一动”，需要时调用下列工具登记证据与验收。
-5. 完成后，插件根据模型验收结果和你的自然回复记录成败，并把这些结果用于规则进化。
+3. 任务契约成立后，插件记录一个**本地任务包**：用户原话、原始请求、验收标准（藏在 `rubric.json`，不会进入提案上下文）以及受大小限制的工作区快照。
+4. 插件把当前领域采纳的 harness 常驻规则和当前对话记忆卡放进本轮提示（初始是 seed 规则；你看不到按钮，也不用操作）。跨对话的记忆和知识库不会自动出现，模型需要时调用 `mem_search`。
+5. 模型在正常对话中工作、提问、给出意见和“灵机一动”，需要时调用下列工具登记证据与验收。
+6. 任务达成或失败时，插件用确定性代码写入知识库条目、保存一份任务记忆到项目记忆目录，并标记“可以考虑 RSI 改进”；只有后续显式调用 `spec_rsi_refine` 才会跑完整改进。
+
+### 完整 Harness² 改进做什么
+
+- 为任务准备 `k` 次基础试跑，再让 INV（不变量）和 DOM（领域）提案者各自改 `context/harness/`，每个候选真实探测一次；最后让 composer 合并，再探测一次。
+- 并行模式：`k` 个 INV + `k` 个 DOM 提案，`k` 个组合；串行模式：做 `k` 轮，上一轮采纳的 harness 和历史继续下一轮。
+- 所有提案都从轨迹和交付物取证；验收标准/rubric 不进提案和盲选上下文。
+- 选择时 `k=1` 直接采用唯一最终候选；`k>1` 把交付物匿名编号后盲选，避免模型偏爱自己写的 harness。
+- 选中后再做一次反思，提炼 cue/lesson/evidence/confidence，写入知识库的机器经验库（`_rsi/library/<领域>/`）和本地知识库；采纳的 harness 写到 `_rsi/harness/<领域>/`。
+- 账本强制检查：`R=4k` 次试跑（基础 `k` + 候选 `2k` + 最终 `k`），`P=3k` 次改进会话（提案 `2k` + 组合 `k`）；重复标签或不匹配会失败。
+
+### 本地知识库
+
+- 根目录固定为 `/root/workspace/经验总结知识库（dsh-autospec创建）/`（可用 `DSH_AUTOSPEC_KB_ROOT` 覆盖）。
+- 项目类型目录下分 7 类：踩坑经历、经验说明、成功案例、工具与Skill建议、理论分析、技术建议、项目研究；另有 `_rsi/` 保存 Harness² 的 seed、采纳 harness 和机器经验库。
+- 检索完全在本地做，不调用模型；只返回 active 条目，并且只在模型显式调用 `mem_search` 时出现。
+- 成功案例若在后续不同任务中被 `mem_search` 查到，且该任务失败至少 2 次，会被自动标记为失效，并生成一条踩坑经历；这个降级过程不调用模型。
+
+### 记忆系统怎么用
+
+- 当前任务相关记忆每轮自动带上；用户说“记住……”会进入置顶细节。
+- 上下文压缩（`compaction/summary` / `compaction/end`）后，下一次模型调用前会插入“记忆恢复”卡，不会让压缩摘要把关键要求带走。
+- `mem_search` 默认 `scope="session"`，只查当前对话；查其他对话必须显式传 `project` 或 `global`。
+- `mem_read` 读取命中的完整细节；`mem_save` 只在用户明确要求时写入长期记忆，同样不会自动注入。
+- 与 Harness² 关联：任务包会带 `sessionId`，提案/反思上下文会附带只含用户事实的 `context/task_memory.md`（不含验收标准和评分）。
+
+### 团队子任务怎么工作
+
+- 规划子代理把目标拆成任务树；每个节点有说明、验收标准、负责人角色和写范围，同级节点可声明 `dependsOn` 依赖。
+- 叶子任务派给独立子代理在共享工作区执行；依赖满足后才能启动，按 `concurrency` 限制并发。
+- 每个子任务产出后，父节点审查子代理立即检查；不通过就把反馈交回子任务重新执行，最多 `maxReviewRetries` 次；用尽仍不通过则该子任务失败并向上冒泡。
+- 父节点等所有子任务通过后汇总成自己的产出，再由上一层审查；根节点结果写回任务板并通知主对话。
+- 任务板持久化在 `$DSH_HOME/autospec/team/<任务板ID>/board.json`；默认自动执行，也可以 `planOnly: true` 先看方案再用 `spec_team_approve` 启动。
+- 默认 `maxReviewRetries=2`、`maxDepth=2`、每个节点 2–4 个子任务、最多 12 个任务；都可用工具参数或 `state.json` 的 `team.config` 覆盖。
+- 这套编排不依赖、也不修改本机安装的 Agent Teams / legion / task-supervisor 的状态，避免多套团队系统互相干扰。
 
 自动生成契约会多一次模型调用；30 秒内拿不到结果会退回一份简单的本地验收标准，不会卡住对话。
 
@@ -81,13 +126,26 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 | `spec_review` | 逐条验收；没有证据不能通过 |
 | `spec_split` | 范围太大时拆成子任务 |
 | `ctx_get` | 从上下文明细库里取回较早或被压缩的原文 |
+| `mem_search` | 按需搜索记忆：默认当前对话；跨对话必须显式 `scope=project` 或 `global` |
+| `mem_read` | 读取 `mem_search` 命中的完整记忆条目 |
+| `mem_save` | 用户明确要求时，把事实保存到项目或全局长期记忆 |
 | `skill_find` | 按领域和阶段查技能候选（最多 3 个，是否调用由模型决定） |
+| `spec_rsi_refine` | 启动完整 Harness² 改进（默认后台，大量模型调用；参数 k/mode/taskId/wait） |
+| `spec_rsi_status` | 查看采纳版本、经验库、任务包和后台改进状态 |
+| `spec_rsi_reset` | 归档当前采纳 harness 并恢复 seed（必须 `confirm: true`） |
+| `spec_rsi_judge` | 用任务包 rubric 独立判分最近/指定运行的最终交付物 |
+| `spec_rsi_report` | 生成最近/指定运行的文字报告并写入运行目录 |
+| `spec_team_start` | 自动拆任务树、建共享任务板、派发子代理、父节点审查返工并汇总 |
+| `spec_team_status` | 查看任务板：树结构、状态、尝试次数、审查意见和产出 |
+| `spec_team_approve` | 确认 staged（只拆解未派发）的任务板并开始执行 |
 
 ## 数据与隐私
 
-- 所有状态都保存在本机 `$DSH_HOME/autospec/`：`state.json`、`specs/`、`context/`、`audit.jsonl`、`experience.jsonl`。
+- 所有任务状态保存在本机 `$DSH_HOME/autospec/`：`state.json`、`specs/`、`context/`、`audit.jsonl`、`experience.jsonl`、`memory/`、`team/`、`rsi/tasks/`、`rsi/runs/`、`rsi/pending/`。
+- 本地知识库保存在 `/root/workspace/经验总结知识库（dsh-autospec创建）/`；插件不会读写 `/root/workspace/经验与踩坑记录/`。
 - 插件自身不提供联网服务，也没有遥测。
 - 自动生成契约、模型执行任务时，会按当前会话配置的模型渠道发送必要内容；这些调用和你的普通对话走同一套模型设置。
+- `spec_rsi_refine` 会启动多个真实子代理；空闲轻量反思最多 1 次小模型调用，且只在有新结果、约 10 分钟无对话时发生，可在 `state.json` 的 `rsi.config.idle` 中关闭。
 
 ## 兼容性
 
@@ -101,14 +159,17 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 node --test test/*.test.mjs
 ```
 
-当前 23 项测试通过，覆盖提示词校验、用户画像、规则进化、零点击流程、澄清提问与自然反馈判断。
+当前 41 项测试通过，覆盖提示词校验、用户画像、零点击流程、澄清提问与自然反馈、harness 树校验、账本恒等式、并行/串行 Harness² 流程、知识库检索与降级、任务包快照、内部会话隔离、空闲轻量调用上限、RSI 工具面、当前对话记忆、跨对话按需检索、上下文压缩恢复、任务记忆关联、成功案例按需查阅记录，以及团队任务树的规划校验、依赖调度、审查返工、失败上抛、逐层汇总和后台通知。
 
 主要文件：
 
 - `lib/index.js`：引擎入口，监听每轮对话并自动处理任务
 - `lib/auto.js`：识别任务、判断自然反馈、生成内部提示
 - `lib/kernel.js`：任务契约、证据、验收与拆分
-- `lib/policy.js`：RSI 规则进化
+- `lib/rsi/`：完整 Harness²（surface、tasks、context、runner、runtime 递归编排、selection、ledger、library、prompts、store、idle、tools）
+- `lib/kb/`：本地知识库（store、query、capture；降级在 capture 中）
+- `lib/memory/`：对话记忆（store、capture、card、search、tools）
+- `lib/team/`：团队子任务编排（config、state、store、planner、prompts、runtime、tools）
 - `lib/context.js`：上下文明细库与自动裁剪
 - `lib/tools.js`：模型可用工具
 
@@ -116,11 +177,19 @@ node --test test/*.test.mjs
 
 - “这句话是不是一个任务”使用的是启发式规则，边界说法可能判断不准。
 - 自动验收依赖模型按提示去调用 `spec_evidence` 和 `spec_review`；模型没有调用时，插件不会替它补一份通过结论。
-- RSI 目前用最近的反馈做简单对比，还没有独立的留出题集（专门不参与调参的测试题）。
 - 模型提出的意见和“灵机一动”是否被采纳，还没有自动统计。
+- 工作区快照默认上限 50MB；过大的顶层目录会被跳过并标记为部分快照（例如当前工作区里的超大项目），这类任务上的试跑可能不完整，不建议用于强依赖该大项目的改进。
+- 完整 Harness² 需要 DSH 的真实子代理运行时；子代理接口变更时可能需要适配。空闲轻量反思只有在 `state.rsi.lastRoute` 存在（用户正常聊过一次）时才会调用模型。
+- `spec_rsi_judge` 依赖任务包里的 rubric；没有 rubric 或没有保存下来的交付物时不能判分。
+- 长期记忆使用本地关键词检索，不连接向量数据库；换一种完全不同的说法时可能搜不到。
+- 团队子代理共享同一个工作区目录；写范围只是提示，不是文件锁，并发编辑同一文件仍有冲突风险。
+- 团队任务板会持久化，但这一版不自动恢复中断的运行；中断后保留状态供查看，不自动续跑。
+- 插件候选只能是规则文本（`plugins/*.md`），不会执行第三方插件代码；脚本只作为普通 Python 辅助文件在隔离工作区使用。没有外部 benchmark、没有操作系统沙箱。
 
 ## 许可
 
 [MIT](LICENSE)
+
+RSI 方法参考 Google Research 的 Harness²；第三方归属和 Apache-2.0 全文见 [`NOTICE.md`](NOTICE.md) 与 [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)。
 
 社区插件，与 DeepSeek 官方无关。

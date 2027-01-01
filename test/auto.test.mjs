@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 const home = mkdtempSync(join(tmpdir(), 'spec-engine-auto-'))
 process.env.DSH_HOME = home
+process.env.DSH_AUTOSPEC_KB_ROOT = join(home, 'kb')
 
 const auto = await import('../lib/auto.js')
 const prompts = await import('../lib/prompts.js')
@@ -159,7 +160,7 @@ test('auto: zero-click step creates spec, asks or contracts, handles negative an
 test('auto: clarify answer path recompiles the same spec instead of creating a new one', async () => {
   store.saveState(store.defaultState())
   const state = store.loadState()
-  const spec = store.emptySpec({ sessionId: 's-clarify', text: '做个工具', title: '做个工具', policyVersion: state.policy.version })
+  const spec = store.emptySpec({ sessionId: 's-clarify', text: '做个工具', title: '做个工具', policyVersion: state.rsi.version })
   spec.status = 'clarify'
   spec.clarifyQuestions = ['给谁用？']
   spec.criteria = []
