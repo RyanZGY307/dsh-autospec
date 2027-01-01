@@ -1,0 +1,40 @@
+{
+  "name": "dsh-wish-engine",
+  "version": "0.2.0",
+  "description": "Invisible zero-click wishful-programming layer for DeepSeek Harness: auto contracts, clarification when truly unclear, evidence-gated acceptance, autonomous opinions and sparks, white-box RSI.",
+  "author": "RyanZGY307",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "wishful-programming",
+    "agent",
+    "rsi"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RyanZGY307/dsh-wish-engine.git"
+  },
+  "homepage": "https://github.com/RyanZGY307/dsh-wish-engine#readme",
+  "bugs": {
+    "url": "https://github.com/RyanZGY307/dsh-wish-engine/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
+    "node": ">=20"
+  }
+}
