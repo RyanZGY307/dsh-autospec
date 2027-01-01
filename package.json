@@ -1,7 +1,7 @@
 {
-  "name": "dsh-wish-engine",
-  "version": "0.2.0",
-  "description": "Invisible zero-click wishful-programming layer for DeepSeek Harness: auto contracts, clarification when truly unclear, evidence-gated acceptance, autonomous opinions and sparks, white-box RSI.",
+  "name": "dsh-autospec",
+  "version": "0.3.0",
+  "description": "给 DeepSeek Harness 的自动任务协议：把一句模糊需求自动整理成可验收任务；关键处不懂就问，完成后用证据验收；模型会主动给出意见与灵感，并按真实结果做可回退的规则进化。",
   "author": "RyanZGY307",
   "license": "MIT",
   "type": "module",
@@ -16,17 +16,18 @@
     "dsh-plugin",
     "deepseek-harness",
     "dsh",
-    "wishful-programming",
+    "task-protocol",
+    "acceptance",
     "agent",
     "rsi"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RyanZGY307/dsh-wish-engine.git"
+    "url": "git+https://github.com/RyanZGY307/dsh-autospec.git"
   },
-  "homepage": "https://github.com/RyanZGY307/dsh-wish-engine#readme",
+  "homepage": "https://github.com/RyanZGY307/dsh-autospec#readme",
   "bugs": {
-    "url": "https://github.com/RyanZGY307/dsh-wish-engine/issues"
+    "url": "https://github.com/RyanZGY307/dsh-autospec/issues"
   },
   "dsh": {
     "bundle": {

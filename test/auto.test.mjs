@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const home = mkdtempSync(join(tmpdir(), 'wish-engine-auto-'))
+const home = mkdtempSync(join(tmpdir(), 'spec-engine-auto-'))
 process.env.DSH_HOME = home
 
 const auto = await import('../lib/auto.js')
@@ -45,11 +45,11 @@ function userMessage(id, text) {
   }
 }
 
-test('auto: looksLikeWish and inferSentiment', () => {
-  assert.equal(auto.looksLikeWish('谢谢'), false)
-  assert.equal(auto.looksLikeWish('今天好累'), false)
-  assert.equal(auto.looksLikeWish('帮我做一个记账小工具'), true)
-  assert.equal(auto.looksLikeWish('提醒我喝水'), false) // not a task yet
+test('auto: looksLikeSpec and inferSentiment', () => {
+  assert.equal(auto.looksLikeSpec('谢谢'), false)
+  assert.equal(auto.looksLikeSpec('今天好累'), false)
+  assert.equal(auto.looksLikeSpec('帮我做一个记账小工具'), true)
+  assert.equal(auto.looksLikeSpec('提醒我喝水'), false) // not a task yet
   assert.equal(auto.inferSentiment('不对，重做'), 'negative')
   assert.equal(auto.inferSentiment('谢谢，可以了'), 'positive')
   assert.equal(auto.inferSentiment('蓝色'), 'neutral')
@@ -61,9 +61,9 @@ test('auto: extractClarify reads clarify/questions arrays', () => {
   assert.equal(prompts.extractClarify({ criteria: [] }), null)
 })
 
-test('auto: compileAutoWish can ask questions when LLM returns clarify', async () => {
+test('auto: compileAutoSpec can ask questions when LLM returns clarify', async () => {
   const state = store.loadState()
-  const res = await kernel.compileAutoWish({
+  const res = await kernel.compileAutoSpec({
     text: '做一个能用的工具',
     zh: true,
     state,
@@ -74,7 +74,7 @@ test('auto: compileAutoWish can ask questions when LLM returns clarify', async (
   assert.equal(res.questions.length, 2)
 })
 
-test('auto: compileAutoWish returns contract when clear', async () => {
+test('auto: compileAutoSpec returns contract when clear', async () => {
   const state = store.loadState()
   const reply = JSON.stringify({
     title: '练习本',
@@ -87,7 +87,7 @@ test('auto: compileAutoWish returns contract when clear', async () => {
     risk: '范围变大',
     opinion: { stance: '同意', point: '可以先做最小版本' },
   })
-  const res = await kernel.compileAutoWish({
+  const res = await kernel.compileAutoSpec({
     text: '帮我做一个记录每天喝水的小功能',
     zh: true,
     state,
@@ -101,78 +101,78 @@ test('auto: compileAutoWish returns contract when clear', async () => {
 
 test('auto: composeAutoNote says ask when unclear, no buttons, autonomous opinion/spark', () => {
   const state = store.defaultState()
-  const wish = store.emptyWish({ sessionId: 's', text: '做个工具', title: '做个工具', policyVersion: 1, domain: '编程' })
-  wish.criteria = [{ id: 'C1', text: '能运行', check: '运行命令', type: 'command', status: 'pending', evidenceIds: [] }]
-  const clarify = auto.composeAutoNote({ state, queryText: '做个工具', zh: true, mode: 'clarify', wish, questions: ['给谁用？'] })
+  const spec = store.emptySpec({ sessionId: 's', text: '做个工具', title: '做个工具', policyVersion: 1, domain: '编程' })
+  spec.criteria = [{ id: 'C1', text: '能运行', check: '运行命令', type: 'command', status: 'pending', evidenceIds: [] }]
+  const clarify = auto.composeAutoNote({ state, queryText: '做个工具', zh: true, mode: 'clarify', spec, questions: ['给谁用？'] })
   assert.match(clarify, /先问清楚/)
   assert.match(clarify, /先不要动手/)
-  const contract = auto.composeAutoNote({ state, queryText: '做个工具', zh: true, mode: 'contract', wish })
+  const contract = auto.composeAutoNote({ state, queryText: '做个工具', zh: true, mode: 'contract', spec })
   assert.match(contract, /不要瞎猜/)
   assert.match(contract, /不要问用户“要不要做/)
   assert.match(contract, /灵机一动/)
-  assert.match(contract, /wish_evidence/)
+  assert.match(contract, /spec_evidence/)
   assert.match(contract, /不要让用户点击任何按钮/)
-  const repair = auto.composeAutoNote({ state, queryText: '不对', zh: true, mode: 'repair', wish, feedback: '不对' })
-  assert.match(repair, /继续修复当前愿望/)
+  const repair = auto.composeAutoNote({ state, queryText: '不对', zh: true, mode: 'repair', spec, feedback: '不对' })
+  assert.match(repair, /继续修复当前任务/)
 })
 
-test('auto: zero-click step creates wish, asks or contracts, handles negative and positive replies', async () => {
+test('auto: zero-click step creates spec, asks or contracts, handles negative and positive replies', async () => {
   store.saveState(store.defaultState())
 
-  const first = await indexMod.autoWishStep(
+  const first = await indexMod.autoSpecStep(
     { engine: null },
     { agent: { session: { id: 's-auto' } }, messages: [userMessage('u1', '帮我做一个记账小工具')] },
   )
   assert.ok(first)
-  assert.match(first, /自动许愿协议/)
-  let wishes = store.listWishes()
-  const wish = wishes.find((w) => w.sessionId === 's-auto')
-  assert.ok(wish)
-  assert.equal(wish.status, 'contracted')
-  assert.ok(wish.criteria.length >= 1)
+  assert.match(first, /自动任务协议/)
+  let specs = store.listSpecs()
+  const spec = specs.find((w) => w.sessionId === 's-auto')
+  assert.ok(spec)
+  assert.equal(spec.status, 'contracted')
+  assert.ok(spec.criteria.length >= 1)
 
   // Same message id is processed only once.
-  const dup = await indexMod.autoWishStep(
+  const dup = await indexMod.autoSpecStep(
     { engine: null },
     { agent: { session: { id: 's-auto' } }, messages: [userMessage('u1', '帮我做一个记账小工具')] },
   )
   assert.equal(dup, null)
 
-  // Negative feedback reopens the same wish and produces a repair note.
-  const neg = await indexMod.autoWishStep(
+  // Negative feedback reopens the same spec and produces a repair note.
+  const neg = await indexMod.autoSpecStep(
     { engine: null },
     { agent: { session: { id: 's-auto' } }, messages: [userMessage('u2', '不对，重做')] },
   )
-  assert.match(neg, /继续修复当前愿望/)
-  let w = store.loadWish(wish.id)
+  assert.match(neg, /继续修复当前任务/)
+  let w = store.loadSpec(spec.id)
   assert.equal(w.status, 'reopened')
 
-  // Positive feedback accepts the wish.
-  await indexMod.autoWishStep(
+  // Positive feedback accepts the spec.
+  await indexMod.autoSpecStep(
     { engine: null },
     { agent: { session: { id: 's-auto' } }, messages: [userMessage('u3', '谢谢，可以了')] },
   )
-  w = store.loadWish(wish.id)
+  w = store.loadSpec(spec.id)
   assert.equal(w.status, 'accepted')
 })
 
-test('auto: clarify answer path recompiles the same wish instead of creating a new one', async () => {
+test('auto: clarify answer path recompiles the same spec instead of creating a new one', async () => {
   store.saveState(store.defaultState())
   const state = store.loadState()
-  const wish = store.emptyWish({ sessionId: 's-clarify', text: '做个工具', title: '做个工具', policyVersion: state.policy.version })
-  wish.status = 'clarify'
-  wish.clarifyQuestions = ['给谁用？']
-  wish.criteria = []
-  store.saveWish(wish)
+  const spec = store.emptySpec({ sessionId: 's-clarify', text: '做个工具', title: '做个工具', policyVersion: state.policy.version })
+  spec.status = 'clarify'
+  spec.clarifyQuestions = ['给谁用？']
+  spec.criteria = []
+  store.saveSpec(spec)
 
-  const note = await indexMod.autoWishStep(
+  const note = await indexMod.autoSpecStep(
     { engine: null },
     { agent: { session: { id: 's-clarify' } }, messages: [userMessage('c1', '给老人用的')] },
   )
-  assert.match(note, /自动许愿协议/)
-  const all = store.listWishes().filter((w) => w.sessionId === 's-clarify')
+  assert.match(note, /自动任务协议/)
+  const all = store.listSpecs().filter((w) => w.sessionId === 's-clarify')
   assert.equal(all.length, 1)
-  assert.equal(all[0].id, wish.id)
+  assert.equal(all[0].id, spec.id)
   assert.equal(all[0].status, 'contracted')
   assert.ok(all[0].criteria.length >= 1)
 })
