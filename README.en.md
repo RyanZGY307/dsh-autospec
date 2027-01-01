@@ -8,7 +8,7 @@ No buttons. No panels. No UI clicking required.
 
 > Current version: `0.4.0` (2027-01-01)
 > Compatible with DSH `0.2.1-rc.2` – `0.3.x`; Node.js 20+  
-> This is an engine-side plugin (Cordis bundle), not a native dsh-go mobile UI plugin.
+> This is an engine-side plugin (Cordis bundle).
 
 ## What it does
 
@@ -22,7 +22,7 @@ No buttons. No panels. No UI clicking required.
 - **Team subtask orchestration**: when a task is large enough to split, the model can call `spec_team_start` to generate a recursive task tree (decomposition plus sibling dependencies), create a persistent shared task board, and assign subtasks to different subagents. Each parent reviews its children; failed outputs are sent back for rework up to `maxReviewRetries`, and results aggregate upward. It runs in the background by default and notifies the main conversation when done; `planOnly` can stage a plan first.
 - **Current-conversation memory**: automatically maintains a short task-related memory card every turn; after context compaction it restores a larger task-memory card with the user's words, clarifications/corrections, acceptance progress, evidence and open details. Older full text stays on disk and can be retrieved with `mem_search` / `ctx_get`.
 - **Cross-conversation memory on demand**: other conversations and the long-term knowledge base are **never injected automatically**. They appear only when the model explicitly calls `mem_search` with `scope="project"` or `scope="global"` (or `mem_read`), avoiding contamination of the current conversation.
-- **Local knowledge base**: searches experience entries locally by project type and keywords. Success/failure, pitfalls, and success-case demotions are written deterministically without extra model calls. The knowledge base only writes to `经验总结知识库（dsh-autospec创建）/` and never reads or touches the old `经验与踩坑记录/`.
+- **Local knowledge base**: searches experience entries locally by project type and keywords. Success/failure, pitfalls, and success-case demotions are written deterministically without extra model calls. By default it is stored under the workspace directory as `经验总结知识库（dsh-autospec创建）/`.
 - **Idle lightweight reflection**: after about 10 minutes without conversation and with no running improvement, at most one small model call writes a pending suggestion or experience to `rsi/pending/`; it does not probe or adopt, and yields as soon as the user speaks. Can be disabled in config.
 - **Context management**: records conversation details, trims excessive tool output automatically, and lets the model retrieve earlier text when needed.
 
@@ -30,18 +30,18 @@ No buttons. No panels. No UI clicking required.
 
 Requires DSH `0.2.1-rc.2` – `0.3.x` and Node.js 20+.
 
-**Option 1: release package**
+**Option 1: install directly from GitHub (recommended; no manual download)**
+
+```sh
+dsh plugin --profile web add github:RyanZGY307/dsh-autospec
+```
+
+**Option 2: release package (offline or pinned version)**
 
 Download `dsh-autospec-0.4.0.tgz` from [GitHub Releases v0.4.0](https://github.com/RyanZGY307/dsh-autospec/releases/download/v0.4.0/dsh-autospec-0.4.0.tgz) (later versions on the Releases page), then run:
 
 ```sh
 dsh plugin --profile web add ./dsh-autospec-0.4.0.tgz
-```
-
-**Option 2: install from the GitHub repository**
-
-```sh
-dsh plugin --profile web add github:RyanZGY307/dsh-autospec
 ```
 
 **Option 3: local source**
@@ -52,7 +52,7 @@ cd dsh-autospec
 dsh plugin --profile web add "$PWD"
 ```
 
-After installing, restart the engine from the dsh-go App's **Engine** page (or restart `dsh web`). Verify it is configured:
+After installing, restart DSH (and refresh the Web client if you use it). Verify it is configured:
 
 ```sh
 dsh --profile web --dump-config | grep -A2 dsh-autospec
@@ -62,7 +62,7 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 
 Just talk normally after installing; no commands to memorize.
 
-- State a request, for example: "帮我做个能用的记账小工具，手机上用。" The plugin writes an acceptance checklist and hands the task to the model.
+- State a request, for example: "帮我做个能用的记账小工具。" The plugin writes an acceptance checklist and hands the task to the model.
 - If it truly lacks key information, it asks you a plain question, for example: "这个工具是只给自己用，还是也要分享给别人？" Answer it and work continues.
 - If unsatisfied, say "不对，重来" or "不是这个意思"; when satisfied, say "谢谢，可以了". The plugin records the outcome automatically.
 - To see what was recorded: tasks, evidence and rule state are plain text files under `$DSH_HOME/autospec/`.
@@ -90,7 +90,7 @@ Just talk normally after installing; no commands to memorize.
 
 ### Local knowledge base
 
-- Fixed root: `/root/workspace/经验总结知识库（dsh-autospec创建）/` (override with `DSH_AUTOSPEC_KB_ROOT`).
+- Default location: `经验总结知识库（dsh-autospec创建）/` under the workspace (override with `DSH_AUTOSPEC_KB_ROOT`).
 - Each project type has 7 content types: pitfalls, experience notes, success cases, tool/skill suggestions, theoretical analysis, technical advice, project research. `_rsi/` holds Harness² seeds, adopted harnesses and the machine experience library.
 - Retrieval is fully local and makes no model calls; it returns active entries and only appears when the model explicitly calls `mem_search`.
 - If a success case is consulted through `mem_search` and the task still fails at least twice across distinct tasks, it is automatically marked invalid and a pitfall entry is created; demotion makes no model calls.
@@ -111,7 +111,7 @@ Just talk normally after installing; no commands to memorize.
 - When all children pass, the parent aggregates their outputs into its own deliverable, which its parent reviews; the root result is written to the board and notifies the main conversation.
 - Boards persist at `$DSH_HOME/autospec/team/<boardId>/board.json`; execution starts automatically unless `planOnly: true` is used, in which case `spec_team_approve` starts it.
 - Defaults: `maxReviewRetries=2`, `maxDepth=2`, 2–4 subtasks per node, up to 12 tasks; override with tool parameters or `team.config` in `state.json`.
-- This orchestration neither depends on nor modifies the state of installed Agent Teams / legion / task-supervisor, avoiding interference between team systems.
+- This orchestration neither depends on nor modifies the state of existing Agent Teams / legion / task-supervisor installations, avoiding interference between team systems.
 
 Automatic contract generation adds one model call; if no result arrives within 30 seconds it falls back to a simple local acceptance checklist, so the conversation is never blocked.
 
@@ -142,7 +142,7 @@ These are called by the model in the background, not buttons for users.
 ## Data and privacy
 
 - All task state stays locally under `$DSH_HOME/autospec/`: `state.json`, `specs/`, `context/`, `audit.jsonl`, `experience.jsonl`, `memory/`, `team/`, `rsi/tasks/`, `rsi/runs/`, `rsi/pending/`.
-- The local knowledge base lives at `/root/workspace/经验总结知识库（dsh-autospec创建）/`; the plugin never reads or writes `/root/workspace/经验与踩坑记录/`.
+- The local knowledge base defaults to `经验总结知识库（dsh-autospec创建）/` under the workspace (override with `DSH_AUTOSPEC_KB_ROOT`).
 - The plugin has no network service or telemetry of its own.
 - Automatic contract generation and task execution send necessary content through the model route configured for the current session, using the same model settings as normal conversation.
 - `spec_rsi_refine` starts multiple real subagents; idle lightweight reflection makes at most one small model call only after new results and about 10 minutes without conversation, and can be disabled via `rsi.config.idle` in `state.json`.
@@ -178,7 +178,7 @@ Main files:
 - "Is this message a task?" is heuristic; edge phrasing may be misjudged.
 - Acceptance depends on the model calling `spec_evidence` and `spec_review`; if it does not, the plugin does not fabricate a pass.
 - Whether the model's opinions and sparks were adopted is not tracked automatically.
-- Workspace snapshots cap at 50MB by default; oversized top-level directories are skipped and marked as partial snapshots (for example the large project in the current workspace). Probes on such tasks may be incomplete and are not recommended for improvements that depend on that large project.
+- Workspace snapshots cap at 50MB by default; oversized top-level directories are skipped and marked as partial snapshots. Probes on such tasks may be incomplete and are not recommended for improvements that depend on that large project.
 - Full Harness² needs DSH's real subagent runtime; subagent interface changes may require adaptation. Idle lightweight reflection only calls a model when `state.rsi.lastRoute` exists (after a normal conversation).
 - `spec_rsi_judge` needs the task package's rubric; without a rubric or saved deliverable it cannot score.
 - Long-term memory uses local keyword search, not a vector database; a completely different phrasing may miss it.

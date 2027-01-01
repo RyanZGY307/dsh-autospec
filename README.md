@@ -8,7 +8,7 @@
 
 > 当前版本：`0.4.0`（2027-01-01）
 > 兼容：DSH `0.2.1-rc.2` ～ `0.3.x`；Node.js 20+  
-> 这是引擎侧插件（Cordis bundle），不是 dsh-go 手机原生界面插件。
+> 这是引擎侧插件（Cordis bundle）。
 
 ## 能做什么
 
@@ -22,7 +22,7 @@
 - **团队子任务编排**：任务适合拆分时，模型可调用 `spec_team_start` 自动生成递归任务树（树状拆解 + 同级依赖），建立持久化共享任务板，把子任务派给不同子代理执行；父节点自动审查每个子任务，不合格按 `maxReviewRetries` 打回返工，结果逐层向上汇总。默认后台运行，完成后通知主对话；也可先 `planOnly` 拆解方案再确认启动。
 - **当前对话记忆**：自动维护当前任务相关的短记忆卡，每轮对话都会带上；上下文被压缩后会恢复一份更大的任务记忆卡，保留用户原话、补充/更正、验收进度、证据和未决细节。更早的完整原文保存在本机，可随时用 `mem_search` / `ctx_get` 取回。
 - **跨对话记忆按需查**：其他对话和长期知识库**不会自动注入**，只有模型明确调用 `mem_search`（要显式指定 `scope="project"` 或 `scope="global"`）或 `mem_read` 才会出现，避免污染当前对话。
-- **本地知识库**：按项目类型/关键词在本地检索经验库；成功/失败、踩坑和成功案例的降级由确定性代码直接记录，不额外调用模型。知识库只写入新目录 `经验总结知识库（dsh-autospec创建）/`，不读取也不碰旧的 `经验与踩坑记录/`。
+- **本地知识库**：按项目类型/关键词在本地检索经验库；成功/失败、踩坑和成功案例的降级由确定性代码直接记录，不额外调用模型。知识库默认保存在工作区下的 `经验总结知识库（dsh-autospec创建）/`。
 - **空闲轻量反思**：连续约 10 分钟没有对话、没有运行中的改进，并且有新任务结果时，最多做 1 次小模型调用，写一条待参考的建议或经验到 `rsi/pending/`；不探测、不采纳，用户一说话就让路。可用配置关闭。
 - **上下文管理**：记录会话明细，工具输出过多时自动裁剪，需要时可以取回较早的原文。
 
@@ -30,18 +30,18 @@
 
 要求当前 DSH 版本在 `0.2.1-rc.2` 到 `0.3.x` 之间，Node.js 20 及以上。
 
-**方式一：发行版安装包**
+**方式一：直接从 GitHub 安装（推荐，无需手动下载文件）**
+
+```sh
+dsh plugin --profile web add github:RyanZGY307/dsh-autospec
+```
+
+**方式二：发行版安装包（离线或固定版本）**
 
 从 [GitHub Releases v0.4.0](https://github.com/RyanZGY307/dsh-autospec/releases/download/v0.4.0/dsh-autospec-0.4.0.tgz) 下载 `dsh-autospec-0.4.0.tgz`（之后的新版本以 Releases 页为准），然后：
 
 ```sh
 dsh plugin --profile web add ./dsh-autospec-0.4.0.tgz
-```
-
-**方式二：直接从 GitHub 仓库安装**
-
-```sh
-dsh plugin --profile web add github:RyanZGY307/dsh-autospec
 ```
 
 **方式三：本地源码**
@@ -52,7 +52,7 @@ cd dsh-autospec
 dsh plugin --profile web add "$PWD"
 ```
 
-安装后，在 dsh-go App 的「引擎」页重启引擎（或者重启 `dsh web`）。确认已经进入配置：
+安装后重启 DSH 引擎；Web 端刷新页面。确认已经进入配置：
 
 ```sh
 dsh --profile web --dump-config | grep -A2 dsh-autospec
@@ -62,7 +62,7 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 
 安装后直接正常说话就行，不需要记命令。
 
-- 说一句需求，例如：“帮我做个能用的记账小工具，手机上用。” —— 插件会自动写验收清单并交给模型开工。
+- 说一句需求，例如：“帮我做个能用的记账小工具。” —— 插件会自动写验收清单并交给模型开工。
 - 如果它真的缺关键信息，会先用一句日常话问你，例如：“这个工具是只给自己用，还是也要分享给别人？” 你直接回答它就会继续。
 - 不满意就照常说“不对，重来”或“不是这个意思”；满意就说“谢谢，可以了”。插件会自动记下结果。
 - 想看它记了什么：任务、证据和规则状态都在本机 `$DSH_HOME/autospec/` 目录里，是普通文本文件。
@@ -90,7 +90,7 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 
 ### 本地知识库
 
-- 根目录固定为 `/root/workspace/经验总结知识库（dsh-autospec创建）/`（可用 `DSH_AUTOSPEC_KB_ROOT` 覆盖）。
+- 默认保存在工作区下的 `经验总结知识库（dsh-autospec创建）/`（可用 `DSH_AUTOSPEC_KB_ROOT` 覆盖）。
 - 项目类型目录下分 7 类：踩坑经历、经验说明、成功案例、工具与Skill建议、理论分析、技术建议、项目研究；另有 `_rsi/` 保存 Harness² 的 seed、采纳 harness 和机器经验库。
 - 检索完全在本地做，不调用模型；只返回 active 条目，并且只在模型显式调用 `mem_search` 时出现。
 - 成功案例若在后续不同任务中被 `mem_search` 查到，且该任务失败至少 2 次，会被自动标记为失效，并生成一条踩坑经历；这个降级过程不调用模型。
@@ -111,7 +111,7 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 - 父节点等所有子任务通过后汇总成自己的产出，再由上一层审查；根节点结果写回任务板并通知主对话。
 - 任务板持久化在 `$DSH_HOME/autospec/team/<任务板ID>/board.json`；默认自动执行，也可以 `planOnly: true` 先看方案再用 `spec_team_approve` 启动。
 - 默认 `maxReviewRetries=2`、`maxDepth=2`、每个节点 2–4 个子任务、最多 12 个任务；都可用工具参数或 `state.json` 的 `team.config` 覆盖。
-- 这套编排不依赖、也不修改本机安装的 Agent Teams / legion / task-supervisor 的状态，避免多套团队系统互相干扰。
+- 这套编排不依赖、也不修改已安装的 Agent Teams / legion / task-supervisor 的状态，避免多套团队系统互相干扰。
 
 自动生成契约会多一次模型调用；30 秒内拿不到结果会退回一份简单的本地验收标准，不会卡住对话。
 
@@ -142,7 +142,7 @@ dsh --profile web --dump-config | grep -A2 dsh-autospec
 ## 数据与隐私
 
 - 所有任务状态保存在本机 `$DSH_HOME/autospec/`：`state.json`、`specs/`、`context/`、`audit.jsonl`、`experience.jsonl`、`memory/`、`team/`、`rsi/tasks/`、`rsi/runs/`、`rsi/pending/`。
-- 本地知识库保存在 `/root/workspace/经验总结知识库（dsh-autospec创建）/`；插件不会读写 `/root/workspace/经验与踩坑记录/`。
+- 本地知识库默认保存在工作区下的 `经验总结知识库（dsh-autospec创建）/`（可用 `DSH_AUTOSPEC_KB_ROOT` 覆盖）。
 - 插件自身不提供联网服务，也没有遥测。
 - 自动生成契约、模型执行任务时，会按当前会话配置的模型渠道发送必要内容；这些调用和你的普通对话走同一套模型设置。
 - `spec_rsi_refine` 会启动多个真实子代理；空闲轻量反思最多 1 次小模型调用，且只在有新结果、约 10 分钟无对话时发生，可在 `state.json` 的 `rsi.config.idle` 中关闭。
@@ -178,7 +178,7 @@ node --test test/*.test.mjs
 - “这句话是不是一个任务”使用的是启发式规则，边界说法可能判断不准。
 - 自动验收依赖模型按提示去调用 `spec_evidence` 和 `spec_review`；模型没有调用时，插件不会替它补一份通过结论。
 - 模型提出的意见和“灵机一动”是否被采纳，还没有自动统计。
-- 工作区快照默认上限 50MB；过大的顶层目录会被跳过并标记为部分快照（例如当前工作区里的超大项目），这类任务上的试跑可能不完整，不建议用于强依赖该大项目的改进。
+- 工作区快照默认上限 50MB；过大的顶层目录会被跳过并标记为部分快照，这类任务上的试跑可能不完整，不建议用于强依赖该大项目的改进。
 - 完整 Harness² 需要 DSH 的真实子代理运行时；子代理接口变更时可能需要适配。空闲轻量反思只有在 `state.rsi.lastRoute` 存在（用户正常聊过一次）时才会调用模型。
 - `spec_rsi_judge` 依赖任务包里的 rubric；没有 rubric 或没有保存下来的交付物时不能判分。
 - 长期记忆使用本地关键词检索，不连接向量数据库；换一种完全不同的说法时可能搜不到。
