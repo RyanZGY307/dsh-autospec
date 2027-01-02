@@ -6,7 +6,7 @@ An engine-side plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deep
 
 No buttons. No panels. No UI clicking required.
 
-> Current version: `0.4.0` (2027-01-01)
+> Current version: `0.4.1` (2027-01-02)
 > Compatible with DSH `0.2.1-rc.2` – `0.3.x`; Node.js 20+  
 > This is an engine-side plugin (Cordis bundle).
 
@@ -17,7 +17,7 @@ No buttons. No panels. No UI clicking required.
 - **Asks when it should**: if critical information is missing or interpretations would change the work substantially, it asks you 1–3 plain-language questions instead of guessing; small low-risk gaps are handled as assumptions.
 - **Gives opinions and ideas**: the model states its own stance in normal replies; when it sees a worthwhile shortcut it writes "灵机一动" (a spark) with something you can verify right away, without asking "do you want me to".
 - **Evidence-based acceptance**: before claiming completion, evidence is recorded for every acceptance criterion; criteria without evidence cannot pass, and failures lead to fixes.
-- **Reads natural feedback**: "不对 / 重做" (wrong / redo) continues fixing the same task; "谢谢 / 可以了" (thanks / good) records completion; a new topic supersedes the old task and starts a new one.
+- **Reads natural feedback**: "不对 / 重做" (wrong / redo) continues fixing the same task; "谢谢 / 可以了" (thanks / good) is recorded as user feedback, while completion still requires evidence and `spec_review`; only an explicit topic switch or a new request supersedes the old task.
 - **Full Harness² RSI (recursive self-improvement)**: instead of the old fixed rule pool, it references Google Research's [Harness²](https://github.com/google-research/harness2) and improves 8 harness components through Propose–Probe–Compose: base rollouts → invariant/domain proposals (INV/DOM) → candidate probes → composition → blind selection → reflection → per-domain adoption. The budget ledger is `R=4k` rollouts and `P=3k` improvement sessions. It only starts when the model calls `spec_rsi_refine`; it never runs the full process silently.
 - **Team subtask orchestration**: when a task is large enough to split, the model can call `spec_team_start` to generate a recursive task tree (decomposition plus sibling dependencies), create a persistent shared task board, and assign subtasks to different subagents. Each parent reviews its children; failed outputs are sent back for rework up to `maxReviewRetries`, and results aggregate upward. It runs in the background by default and notifies the main conversation when done; `planOnly` can stage a plan first.
 - **Current-conversation memory**: automatically maintains a short task-related memory card every turn; after context compaction it restores a larger task-memory card with the user's words, clarifications/corrections, acceptance progress, evidence and open details. Older full text stays on disk and can be retrieved with `mem_search` / `ctx_get`.
@@ -38,10 +38,10 @@ dsh plugin --profile web add github:RyanZGY307/dsh-autospec
 
 **Option 2: release package (offline or pinned version)**
 
-Download `dsh-autospec-0.4.0.tgz` from [GitHub Releases v0.4.0](https://github.com/RyanZGY307/dsh-autospec/releases/download/v0.4.0/dsh-autospec-0.4.0.tgz) (later versions on the Releases page), then run:
+Download `dsh-autospec-0.4.1.tgz` from [GitHub Releases v0.4.1](https://github.com/RyanZGY307/dsh-autospec/releases/download/v0.4.1/dsh-autospec-0.4.1.tgz) (later versions on the Releases page), then run:
 
 ```sh
-dsh plugin --profile web add ./dsh-autospec-0.4.0.tgz
+dsh plugin --profile web add ./dsh-autospec-0.4.1.tgz
 ```
 
 **Option 3: local source**
@@ -64,7 +64,7 @@ Just talk normally after installing; no commands to memorize.
 
 - State a request, for example: "帮我做个能用的记账小工具。" The plugin writes an acceptance checklist and hands the task to the model.
 - If it truly lacks key information, it asks you a plain question, for example: "这个工具是只给自己用，还是也要分享给别人？" Answer it and work continues.
-- If unsatisfied, say "不对，重来" or "不是这个意思"; when satisfied, say "谢谢，可以了". The plugin records the outcome automatically.
+- If unsatisfied, say "不对，重来" or "不是这个意思"; when satisfied, say "谢谢，可以了". The plugin records the feedback, but completion is still confirmed by acceptance evidence.
 - To see what was recorded: tasks, evidence and rule state are plain text files under `$DSH_HOME/autospec/`.
 - To run a full self-improvement pass: say "用 RSI 改进最近这个任务"; the model calls `spec_rsi_refine` in the background (returns a job id; check progress with `spec_rsi_status`). This consumes many model calls, so try a small task first.
 - To inspect the last improvement: call `spec_rsi_report`; to judge the last deliverable against the task rubric again: call `spec_rsi_judge`.
@@ -159,7 +159,7 @@ These are called by the model in the background, not buttons for users.
 node --test test/*.test.mjs
 ```
 
-41 tests pass, covering prompt validation, user profiling, zero-click flow, clarifying questions and natural feedback, harness tree validation, ledger identity, parallel/serial Harness² flow, knowledge-base search and demotion, task-package snapshots, internal-session isolation, idle-call bounds, RSI tools, current-conversation memory, on-demand cross-conversation search, compaction restore, task-memory linkage, consulted success-case tracking, and team task-tree validation, dependency scheduling, review/rework, failure propagation, upward aggregation and background notification.
+53 tests pass, covering prompt validation, user profiling, zero-click flow, clarifying questions and natural feedback, clarify answers reaching the model prompt, cancelling clarification for a new task, negative feedback not creating false new tasks, positive feedback not bypassing acceptance, harness tree validation, ledger identity, parallel/serial Harness² flow, knowledge-base search and demotion, task-package snapshots, internal-session isolation, idle-call bounds, RSI tools, current-conversation memory, on-demand cross-conversation search, compaction restore, task-memory linkage, consulted success-case tracking, team task-tree validation, dependency scheduling, review/rework, failure propagation, upward aggregation and background notification, plus idle-reflection state merge without overwriting concurrent writes, aborting without committing, list-cache copies, cleanup flush of the context queue, English task recognition and English prompt templates, task language inheritance, English negative feedback and a 50-entry job-table cap.
 
 Main files:
 
@@ -171,6 +171,7 @@ Main files:
 - `lib/memory/`: conversation memory (store, capture, card, search, tools)
 - `lib/team/`: team subtask orchestration (config, state, store, planner, prompts, runtime, tools)
 - `lib/context.js`: context vault and automatic pruning
+- `lib/lang.js`: lightweight language choice for prompts
 - `lib/tools.js`: model-facing tools
 
 ## Known limits

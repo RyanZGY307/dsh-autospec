@@ -1,6 +1,6 @@
 {
   "name": "dsh-autospec",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "给 DeepSeek Harness 的自动任务协议：把一句模糊需求自动整理成可验收任务；关键处不懂就问，完成后用证据验收；内置参考 Google Research 的 Harness² 的 RSI、当前对话记忆、按需检索的跨对话本地知识库，以及可递归拆解、共享任务板、自动审查返工的团队子代理编排。",
   "author": "RyanZGY307",
   "license": "MIT",

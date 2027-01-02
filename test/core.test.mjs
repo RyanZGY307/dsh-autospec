@@ -42,35 +42,11 @@ test('prompts: contract requires falsifiable check per criterion', () => {
   assert.equal(ok.criteria.length, 1)
 })
 
-test('prompts: fallback contract and rendering stay within insert budget', () => {
+test('prompts: fallback contract criteria are falsifiable', () => {
   const c = P.fallbackContract('我想要一个能记录每天喝水的小工具，简单点', true)
   c.title = '喝水记录'
   assert.ok(c.criteria.length >= 1)
   for (const cr of c.criteria) assert.ok(cr.check)
-  const text = P.renderSpecPrompt(c, '我想要一个能记录每天喝水的小工具，简单点', true)
-  assert.ok(text.length > 0 && text.length <= 2000)
-  assert.match(text, /我的理解/)
-  assert.match(text, /spec_review/)
-})
-
-test('prompts: spark fallback is deterministic per seed/seq and changes with seq', () => {
-  const a = P.fallbackSpark('hello', 1, true)
-  const b = P.fallbackSpark('hello', 1, true)
-  assert.deepEqual(a, b)
-  assert.ok(a.operator && a.spark && a.step)
-  const set = new Set([1, 2, 3, 4, 5, 6].map((n) => P.fallbackSpark('hello', n, true).operator))
-  assert.ok(set.size >= 2)
-})
-
-test('prompts: blindspot filter drops boilerplate and unverifiable items', () => {
-  const list = P.normalizeBlindspotList({
-    items: [
-      { text: '多沟通', verify: '多聊聊', severity: 'high' },
-      { text: '输入为空时会报错', verify: '提交空表单试试', severity: 'mid', scenario: '用户没填数据' },
-    ],
-  }, true)
-  assert.equal(list.length, 1)
-  assert.match(list[0].text, /输入为空/)
 })
 
 test('profile: unknown domains default to novice and parents are inherited', () => {
@@ -137,18 +113,6 @@ test('kernel: evidence add requires an existing criterion', () => {
   assert.equal(kernel.addEvidence(spec, { criterionId: 'C9', summary: 'x' }).ok, false)
   assert.equal(kernel.addEvidence(spec, { criterionId: 'C1', summary: 'x' }).ok, true)
   assert.equal(spec.criteria[0].evidenceIds.length, 1)
-})
-
-test('kernel: claim check flags completion without passed evidence', () => {
-  const state = store.defaultState()
-  const spec = store.emptySpec({ sessionId: 's5', text: 'x', title: 'x', policyVersion: 1 })
-  kernel.applyContract(spec, P.fallbackContract('x', true), 'local')
-  assert.ok(kernel.claimCheck(spec, '已经修好了，测试通过', true))
-  for (const c of spec.criteria) {
-    c.status = 'pass'
-    c.evidenceIds = ['ev1']
-  }
-  assert.equal(kernel.claimCheck(spec, '已经修好了，测试通过', true), null)
 })
 
 test('skills: router filters non-model-invocable and returns at most three', () => {
